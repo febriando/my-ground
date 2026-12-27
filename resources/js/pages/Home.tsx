@@ -311,13 +311,22 @@ export default function Home({ featured, mapItems, sources, stats }: HomeProps) 
                                 Ganti mode Satelit, Peta Jalan, atau Topografi. Klik pin untuk harga, elevasi, risiko banjir, dan Street View.
                             </p>
                         </div>
-                        <Link
-                            href="/peta"
-                            className="px-4 py-2 rounded bg-[#0B1F3A] hover:bg-[#1E3A5F] text-white text-xs font-bold inline-flex items-center gap-1.5"
-                        >
-                            Buka Peta Layar Penuh
-                            <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
+                        <div className="flex flex-wrap gap-2">
+                            <Link
+                                href="/peta?mode=3d"
+                                className="px-4 py-2 rounded bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                                Buka Mode 3D Terrain
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                            <Link
+                                href="/peta"
+                                className="px-4 py-2 rounded bg-[#0B1F3A] hover:bg-[#1E3A5F] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                                Buka Peta Layar Penuh
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
                     </div>
 
                     <SmartMap

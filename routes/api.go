@@ -7,11 +7,15 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/gisdata"
+	"app/handlers/livegeodata"
+	"app/handlers/nearbyproperties"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	route.Get("/properties", gisdata.Index)
+	route.Get("/properties/{property}/live-geo", livegeodata.Show)
+	route.Get("/properties/{property}/nearby", nearbyproperties.Index)
 	route.Get("/sources", gisdata.Sources)
 }
 

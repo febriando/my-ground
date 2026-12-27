@@ -8,6 +8,7 @@ import {
     FileSpreadsheet,
     LayoutDashboard,
     Plus,
+    RefreshCw,
     ShieldAlert,
     Trash2,
     Upload,
@@ -114,6 +115,10 @@ export default function AdminIndex({
         if (window.confirm(`Hapus properti "${title}"?`)) {
             router.delete(`/properti/${slug}`, { preserveScroll: true });
         }
+    };
+
+    const handleGeoSync = (slug: string) => {
+        router.post(`/admin/geo-sync/${slug}`, {}, { preserveScroll: true });
     };
 
     const submitFacebook = (e: FormEvent) => {
@@ -326,6 +331,14 @@ export default function AdminIndex({
                                         </td>
                                         <td className="p-3 text-right">
                                             <div className="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleGeoSync(p.slug)}
+                                                    className="px-2 py-1 rounded bg-[#0369A1] hover:bg-sky-800 text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                                    title="Sinkronkan Elevasi DEM, AQI, BMKG & OSM"
+                                                >
+                                                    <RefreshCw className="w-3 h-3" /> Sync GIS
+                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleVerify(p.slug, 'terverifikasi')}

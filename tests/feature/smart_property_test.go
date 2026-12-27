@@ -44,10 +44,15 @@ func TestMarketplaceAndDetailFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Get("/properti?city=Medan&certificate=SHM").
+	client.Get("/properti?city=Medan&certificate=SHM&price_min=1000000000").
 		AssertOK().
 		AssertInertia("Properties/Index").
 		AssertProp("totalCount", 1)
+
+	client.Get("/properti?price_min=2000000000").
+		AssertOK().
+		AssertInertia("Properties/Index").
+		AssertProp("totalCount", 0)
 
 	client.Get("/properti/rumah-uji-medan").
 		AssertOK().
@@ -55,7 +60,13 @@ func TestMarketplaceAndDetailFlow(t *testing.T) {
 
 	client.Get("/peta").
 		AssertOK().
-		AssertInertia("Map/Index")
+		AssertInertia("Map/Index").
+		AssertProp("initialMode", "2d")
+
+	client.Get("/peta?mode=3d").
+		AssertOK().
+		AssertInertia("Map/Index").
+		AssertProp("initialMode", "3d")
 }
 
 func TestAdminRoutesRequireAdminRole(t *testing.T) {

@@ -9,13 +9,19 @@ import (
 )
 
 type FocusQuery struct {
-	Focus string `query:"focus"`
-	City  string `query:"city"`
+	Focus string `json:"focus"`
+	City  string `json:"city"`
+	Mode  string `json:"mode"`
 }
 
 func Index(r *web.Request) *web.Response {
 	var q FocusQuery
 	_ = r.QueryInto(&q)
+
+	mode := "2d"
+	if q.Mode == "3d" {
+		mode = "3d"
+	}
 
 	properties, err := model.Query[models.Property]().
 		WhereEq("listing_status", models.ListingActive).
@@ -27,8 +33,9 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Map/Index", inertia.Props{
-		"properties": properties,
-		"focusSlug":  q.Focus,
-		"filterCity": q.City,
+		"properties":  properties,
+		"focusSlug":   q.Focus,
+		"filterCity":  q.City,
+		"initialMode": mode,
 	})
 }

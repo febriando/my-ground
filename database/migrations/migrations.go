@@ -21,4 +21,5 @@ var All = []db.Migration{
 	{Name: "2026_12_28_000012_create_favorites_table", Run: createFavoritesTable},
 	{Name: "2026_12_28_000013_create_property_comparisons_table", Run: createPropertyComparisonsTable},
 	{Name: "2026_12_28_000014_create_verification_logs_table", Run: createVerificationLogsTable},
+	{Name: "2026_12_28_000015_enable_postgis_geometry", Run: enablePostgisAndGeoMeta},
 }

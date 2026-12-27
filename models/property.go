@@ -209,8 +209,10 @@ type EnvironmentalRisk struct {
 	AIProsJSON            string    `json:"ai_pros_json" db:"ai_pros_json"`
 	AIConsJSON            string    `json:"ai_cons_json" db:"ai_cons_json"`
 	AIPriceVerdict        string    `json:"ai_price_verdict" db:"ai_price_verdict"`
-	DataSource            string    `json:"data_source"`
-	IsDemo                bool      `json:"is_demo" db:",default"`
+	DataSource            string     `json:"data_source"`
+	GeoDataMode           string     `json:"geo_data_mode" db:",default"`
+	GeoSyncedAt           *time.Time `json:"geo_synced_at"`
+	IsDemo                bool       `json:"is_demo" db:",default"`
 	CreatedAt             time.Time `json:"created_at"`
 	UpdatedAt             time.Time `json:"updated_at"`
 }

@@ -97,6 +97,8 @@ export interface EnvironmentalRisk {
     ai_cons_json: string;
     ai_price_verdict: string;
     data_source: string;
+    geo_data_mode?: 'demo' | 'hybrid_dem' | string;
+    geo_synced_at?: string | null;
     is_demo: boolean;
 }
 

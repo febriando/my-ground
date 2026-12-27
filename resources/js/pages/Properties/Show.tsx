@@ -3,6 +3,7 @@ import {
     AlertTriangle,
     ArrowLeft,
     BadgeCheck,
+    Box,
     CheckCircle2,
     ExternalLink,
     FileCheck,
@@ -16,7 +17,7 @@ import {
     Sparkles,
     Waves,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Area,
     AreaChart,
@@ -26,8 +27,10 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import LiveGeoPanel, { type LiveGeoReport } from '../../components/LiveGeoPanel';
 import PropertyCard from '../../components/PropertyCard';
 import SmartMap from '../../components/SmartMap';
+import SmartMap3D from '../../components/SmartMap3D';
 import AppLayout from '../../layouts/AppLayout';
 import {
     amenityCategoryLabel,
@@ -72,8 +75,35 @@ interface ShowProps {
 export default function Show({ property, similar }: ShowProps) {
     const { auth, favoriteIds = [], compareIds = [] } = usePage<SharedProps>().props;
     const [tab, setTab] = useState<TabId>('overview');
+    const [mapMode, setMapMode] = useState<'2d' | '3d'>('2d');
     const [floodSlider, setFloodSlider] = useState(2);
     const [copied, setCopied] = useState(false);
+    const [liveGeo, setLiveGeo] = useState<LiveGeoReport | null>(null);
+    const [liveLoading, setLiveLoading] = useState(false);
+    const [liveError, setLiveError] = useState<string | null>(null);
+
+    const fetchLiveGeo = useCallback(
+        async (refresh = false) => {
+            setLiveLoading(true);
+            setLiveError(null);
+            try {
+                const url = `/api/properties/${property.slug}/live-geo${refresh ? '?refresh=1' : ''}`;
+                const res = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const payload = (await res.json()) as LiveGeoReport;
+                setLiveGeo(payload);
+            } catch (err) {
+                setLiveError(err instanceof Error ? err.message : 'Gagal memuat data live');
+            } finally {
+                setLiveLoading(false);
+            }
+        },
+        [property.slug],
+    );
+
+    useEffect(() => {
+        void fetchLiveGeo(false);
+    }, [fetchLiveGeo]);
 
     const isFav = favoriteIds.includes(property.id);
     const isCmp = compareIds.includes(property.id);
@@ -323,6 +353,15 @@ export default function Show({ property, similar }: ShowProps) {
                                 </div>
                             )}
 
+                            {/* Embedded Live Public GIS Data */}
+                            <LiveGeoPanel
+                                data={liveGeo}
+                                loading={liveLoading}
+                                error={liveError}
+                                onRefresh={() => void fetchLiveGeo(true)}
+                                section="environment"
+                            />
+
                             {/* Embedded Quick Satellite Map */}
                             <div className="bg-white border border-slate-200 rounded p-5">
                                 <div className="flex items-center justify-between mb-3">
@@ -410,31 +449,72 @@ export default function Show({ property, similar }: ShowProps) {
                         <div className="bg-white border border-slate-200 rounded p-5 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <h2 className="text-base font-extrabold text-[#0B1F3A]">Peta Satelit, Batas Bidang &amp; Pengukuran Jarak</h2>
+                                    <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                                        Peta Satelit, 3D Terrain, Batas Bidang &amp; Pengukuran Jarak
+                                    </h2>
                                     <p className="text-xs text-slate-500">
-                                        Gunakan tombol <strong>Ukur Jarak</strong> untuk mengukur ke jalan utama atau fasilitas umum.
+                                        {mapMode === '3d'
+                                            ? 'Mode 3D MapLibre: putar kamera, atur pitch & skala elevasi, dan lihat volume genangan 3D.'
+                                            : 'Gunakan tombol Ukur Jarak untuk mengukur ke jalan utama atau fasilitas umum.'}
                                     </p>
                                 </div>
-                                {loc && (
-                                    <a
-                                        href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${loc.latitude},${loc.longitude}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="px-3 py-1.5 rounded border border-slate-300 text-xs font-bold text-[#0B1F3A] hover:bg-slate-50 flex items-center gap-1.5"
-                                    >
-                                        <ExternalLink className="w-3.5 h-3.5" /> Buka Google Street View
-                                    </a>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="inline-flex bg-slate-100 border border-slate-300 rounded p-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setMapMode('2d')}
+                                            className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer ${
+                                                mapMode === '2d'
+                                                    ? 'bg-[#0B1F3A] text-white'
+                                                    : 'text-slate-700 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            2D Satelit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMapMode('3d')}
+                                            className={`px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                                                mapMode === '3d'
+                                                    ? 'bg-[#15803D] text-white'
+                                                    : 'text-slate-700 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Box className="w-3.5 h-3.5" /> 3D Terrain
+                                        </button>
+                                    </div>
+                                    {loc && (
+                                        <a
+                                            href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${loc.latitude},${loc.longitude}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="px-3 py-1.5 rounded border border-slate-300 text-xs font-bold text-[#0B1F3A] hover:bg-slate-50 flex items-center gap-1.5"
+                                        >
+                                            <ExternalLink className="w-3.5 h-3.5" /> Street View
+                                        </a>
+                                    )}
+                                </div>
                             </div>
-                            <SmartMap
-                                properties={[property]}
-                                selectedSlug={property.slug}
-                                heightClass="h-[520px]"
-                                defaultLayer="satellite"
-                                showBoundary={true}
-                                activeFloodLevel={activeScenarioLevel}
-                                amenities={property.amenities ?? []}
-                            />
+                            {mapMode === '3d' ? (
+                                <SmartMap3D
+                                    properties={[property]}
+                                    selectedSlug={property.slug}
+                                    heightClass="h-[520px]"
+                                    defaultLayer="satellite"
+                                    showBoundary={true}
+                                    activeFloodLevel={activeScenarioLevel}
+                                />
+                            ) : (
+                                <SmartMap
+                                    properties={[property]}
+                                    selectedSlug={property.slug}
+                                    heightClass="h-[520px]"
+                                    defaultLayer="satellite"
+                                    showBoundary={true}
+                                    activeFloodLevel={activeScenarioLevel}
+                                    amenities={property.amenities ?? []}
+                                />
+                            )}
                             {property.boundary && (
                                 <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
                                     <strong>Catatan Batas Tanah:</strong> {property.boundary.accuracy_note} (Sumber: {property.boundary.source_name})
@@ -578,10 +658,18 @@ export default function Show({ property, similar }: ShowProps) {
                     {/* Tab 6: Environmental Analysis */}
                     {tab === 'env' && risk && (
                         <div className="space-y-5">
+                            <LiveGeoPanel
+                                data={liveGeo}
+                                loading={liveLoading}
+                                error={liveError}
+                                onRefresh={() => void fetchLiveGeo(true)}
+                                section="environment"
+                            />
+
                             <div className="bg-white border border-slate-200 rounded p-5">
                                 <div className="flex items-center justify-between mb-4">
                                     <h2 className="text-base font-extrabold text-[#0B1F3A]">
-                                        Analisis Gempa, Longsor, Elevasi &amp; Kualitas Lingkungan
+                                        Ringkasan Pembanding (Data Demo Seeder)
                                     </h2>
                                     <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded">
                                         SIMULASI DEMO
@@ -674,30 +762,47 @@ export default function Show({ property, similar }: ShowProps) {
 
                     {/* Tab 7: Nearby Facilities */}
                     {tab === 'amenities' && (
-                        <div className="bg-white border border-slate-200 rounded p-5 space-y-4">
-                            <h2 className="text-base font-extrabold text-[#0B1F3A]">Fasilitas Umum Terdekat</h2>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {(property.amenities ?? []).map((a) => (
-                                    <div
-                                        key={a.id}
-                                        className="border border-slate-200 rounded p-3 flex items-center justify-between gap-2 text-xs"
-                                    >
-                                        <div>
-                                            <div className="text-[10px] font-bold uppercase text-[#15803D]">
-                                                {amenityCategoryLabel(a.category)}
+                        <div className="space-y-5">
+                            <LiveGeoPanel
+                                data={liveGeo}
+                                loading={liveLoading}
+                                error={liveError}
+                                onRefresh={() => void fetchLiveGeo(true)}
+                                section="amenities"
+                            />
+
+                            <div className="bg-white border border-slate-200 rounded p-5 space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                                        Fasilitas Umum (Referensi DATA DEMO)
+                                    </h2>
+                                    <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 rounded">
+                                        DATA DEMO
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {(property.amenities ?? []).map((a) => (
+                                        <div
+                                            key={a.id}
+                                            className="border border-slate-200 rounded p-3 flex items-center justify-between gap-2 text-xs"
+                                        >
+                                            <div>
+                                                <div className="text-[10px] font-bold uppercase text-[#15803D]">
+                                                    {amenityCategoryLabel(a.category)}
+                                                </div>
+                                                <div className="font-bold text-slate-900 mt-0.5">{a.name}</div>
                                             </div>
-                                            <div className="font-bold text-slate-900 mt-0.5">{a.name}</div>
-                                        </div>
-                                        <div className="text-right shrink-0 tabular-nums">
-                                            <div className="font-extrabold text-[#0B1F3A]">
-                                                {a.distance_m >= 1000
-                                                    ? `${(a.distance_m / 1000).toFixed(1)} km`
-                                                    : `${a.distance_m} m`}
+                                            <div className="text-right shrink-0 tabular-nums">
+                                                <div className="font-extrabold text-[#0B1F3A]">
+                                                    {a.distance_m >= 1000
+                                                        ? `${(a.distance_m / 1000).toFixed(1)} km`
+                                                        : `${a.distance_m} m`}
+                                                </div>
+                                                <div className="text-slate-500">±{a.drive_minutes} menit</div>
                                             </div>
-                                            <div className="text-slate-500">±{a.drive_minutes} menit</div>
                                         </div>
-                                    </div>
-                                ))}
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     )}
@@ -880,6 +985,14 @@ export default function Show({ property, similar }: ShowProps) {
                                 Lihat Satelit
                             </Link>
                         </div>
+
+                        <Link
+                            href={`/peta?mode=3d&focus=${property.slug}`}
+                            className="w-full py-2 px-3 rounded border border-[#15803D] bg-emerald-50 text-[#15803D] hover:bg-[#15803D] hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                            <Box className="w-3.5 h-3.5" />
+                            Buka Mode 3D Terrain
+                        </Link>
 
                         <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex justify-between">
                             <span>Dilihat</span>

@@ -17,22 +17,22 @@ import (
 )
 
 type FilterQuery struct {
-	Q               string `query:"q"`
-	TransactionType string `query:"transaction_type"`
-	PropertyType    string `query:"property_type"`
-	Province        string `query:"province"`
-	City            string `query:"city"`
-	District        string `query:"district"`
-	Subdistrict     string `query:"subdistrict"`
-	Certificate     string `query:"certificate"`
-	RoadAccess      string `query:"road_access"`
-	FloodRisk       string `query:"flood_risk"`
-	PriceMin        int64  `query:"price_min"`
-	PriceMax        int64  `query:"price_max"`
-	LandMin         int64  `query:"land_min"`
-	BuildingMin     int64  `query:"building_min"`
-	FacilityMaxM    int64  `query:"facility_max_m"`
-	Sort            string `query:"sort"`
+	Q               string `json:"q"`
+	TransactionType string `json:"transaction_type"`
+	PropertyType    string `json:"property_type"`
+	Province        string `json:"province"`
+	City            string `json:"city"`
+	District        string `json:"district"`
+	Subdistrict     string `json:"subdistrict"`
+	Certificate     string `json:"certificate"`
+	RoadAccess      string `json:"road_access"`
+	FloodRisk       string `json:"flood_risk"`
+	PriceMin        int64  `json:"price_min"`
+	PriceMax        int64  `json:"price_max"`
+	LandMin         int64  `json:"land_min"`
+	BuildingMin     int64  `json:"building_min"`
+	FacilityMaxM    int64  `json:"facility_max_m"`
+	Sort            string `json:"sort"`
 }
 
 type PropertyInput struct {

@@ -1,17 +1,21 @@
 import { Link } from '@inertiajs/react';
 import {
+    Box,
     ExternalLink,
+    Map as MapIcon,
     MapPin,
     Waves,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import SmartMap from '../../components/SmartMap';
+import SmartMap3D from '../../components/SmartMap3D';
 import AppLayout from '../../layouts/AppLayout';
 import {
     amenityCategoryLabel,
     floodBadgeStyle,
     formatIDR,
 } from '../../lib/format';
+import { INARISK_LAYERS, type InaRiskLayerKey } from '../../lib/inarisk';
 import type { Property } from '../../types/property';
 
 const FLOOD_LEVELS: Array<'none' | 'ringan' | 'sedang' | 'tinggi' | 'ekstrem'> = [
@@ -34,9 +38,14 @@ interface MapIndexProps {
     properties: Property[];
     focusSlug?: string;
     filterCity?: string;
+    initialMode?: '2d' | '3d';
 }
 
-export default function MapIndex({ properties, focusSlug }: MapIndexProps) {
+export default function MapIndex({
+    properties,
+    focusSlug,
+    initialMode = '2d',
+}: MapIndexProps) {
     const initialSelected = useMemo(() => {
         if (focusSlug) {
             return properties.find((p) => p.slug === focusSlug) ?? properties[0] ?? null;
@@ -44,10 +53,12 @@ export default function MapIndex({ properties, focusSlug }: MapIndexProps) {
         return properties[0] ?? null;
     }, [properties, focusSlug]);
 
+    const [mapMode, setMapMode] = useState<'2d' | '3d'>(initialMode);
     const [selected, setSelected] = useState<Property | null>(initialSelected);
     const [showBoundary, setShowBoundary] = useState(true);
     const [showAmenities, setShowAmenities] = useState(true);
     const [floodIdx, setFloodIdx] = useState(0);
+    const [inaRiskLayer, setInaRiskLayer] = useState<InaRiskLayerKey>('none');
     const [cityFilter, setCityFilter] = useState('');
 
     const cities = useMemo(() => {
@@ -80,6 +91,33 @@ export default function MapIndex({ properties, focusSlug }: MapIndexProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
+                    <div className="inline-flex bg-[#102A43] border border-slate-600 rounded p-0.5">
+                        <button
+                            type="button"
+                            onClick={() => setMapMode('2d')}
+                            className={`px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                                mapMode === '2d'
+                                    ? 'bg-white text-[#0B1F3A]'
+                                    : 'text-slate-200 hover:text-white'
+                            }`}
+                        >
+                            <MapIcon className="w-3.5 h-3.5" />
+                            2D Satelit
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setMapMode('3d')}
+                            className={`px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                                mapMode === '3d'
+                                    ? 'bg-[#15803D] text-white'
+                                    : 'text-slate-200 hover:text-white'
+                            }`}
+                        >
+                            <Box className="w-3.5 h-3.5" />
+                            3D Terrain
+                        </button>
+                    </div>
+
                     <select
                         value={cityFilter}
                         onChange={(e) => setCityFilter(e.target.value)}
@@ -116,6 +154,32 @@ export default function MapIndex({ properties, focusSlug }: MapIndexProps) {
             <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-145px)]">
                 {/* Sidebar List + Flood Slider */}
                 <div className="lg:col-span-4 xl:col-span-3 bg-white border-r border-slate-200 flex flex-col max-h-[calc(100vh-145px)]">
+                    <div className="p-3.5 border-b border-slate-200 bg-slate-50 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#0B1F3A]">
+                            <span>Layer Resmi InaRISK BNPB</span>
+                            <span className="px-1.5 py-0.5 text-[9px] rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                PEMERINTAH
+                            </span>
+                        </div>
+                        <select
+                            value={inaRiskLayer}
+                            onChange={(e) => setInaRiskLayer(e.target.value as InaRiskLayerKey)}
+                            className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-medium"
+                        >
+                            <option value="none">Nonaktif</option>
+                            {INARISK_LAYERS.map((l) => (
+                                <option key={l.key} value={l.key}>
+                                    {l.label}
+                                </option>
+                            ))}
+                        </select>
+                        {inaRiskLayer !== 'none' && (
+                            <p className="text-[10px] text-slate-500">
+                                Sumber: <span className="font-semibold">gis.bnpb.go.id</span> (ArcGIS ImageServer). Memerlukan koneksi ke server BNPB.
+                            </p>
+                        )}
+                    </div>
+
                     <div className="p-3.5 border-b border-slate-200 bg-slate-50">
                         <div className="flex items-center justify-between text-xs font-bold text-[#0B1F3A] mb-1.5">
                             <span className="flex items-center gap-1.5">
@@ -190,16 +254,30 @@ export default function MapIndex({ properties, focusSlug }: MapIndexProps) {
                 {/* Main Map Area + Selected Detail Strip */}
                 <div className="lg:col-span-8 xl:col-span-9 flex flex-col">
                     <div className="p-3 flex-1 bg-slate-100">
-                        <SmartMap
-                            properties={visibleProperties}
-                            selectedSlug={selected?.slug}
-                            heightClass="h-[560px] lg:h-[calc(100vh-300px)]"
-                            defaultLayer="satellite"
-                            showBoundary={showBoundary}
-                            activeFloodLevel={activeFloodLevel}
-                            amenities={activeAmenities}
-                            onSelectProperty={(p) => setSelected(p)}
-                        />
+                        {mapMode === '3d' ? (
+                            <SmartMap3D
+                                properties={visibleProperties}
+                                selectedSlug={selected?.slug}
+                                heightClass="h-[560px] lg:h-[calc(100vh-300px)]"
+                                defaultLayer="satellite"
+                                showBoundary={showBoundary}
+                                activeFloodLevel={activeFloodLevel}
+                                inaRiskLayer={inaRiskLayer}
+                                onSelectProperty={(p) => setSelected(p)}
+                            />
+                        ) : (
+                            <SmartMap
+                                properties={visibleProperties}
+                                selectedSlug={selected?.slug}
+                                heightClass="h-[560px] lg:h-[calc(100vh-300px)]"
+                                defaultLayer="satellite"
+                                showBoundary={showBoundary}
+                                activeFloodLevel={activeFloodLevel}
+                                inaRiskLayer={inaRiskLayer}
+                                amenities={activeAmenities}
+                                onSelectProperty={(p) => setSelected(p)}
+                            />
+                        )}
                     </div>
 
                     {selected && selected.location && (

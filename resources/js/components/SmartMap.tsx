@@ -14,6 +14,11 @@ import {
     haversineMeters,
     parseGeoJSONPolygon,
 } from '../lib/format';
+import {
+    INARISK_LAYERS,
+    type InaRiskLayerKey,
+    tileXYZToMercatorBBox,
+} from '../lib/inarisk';
 import type {
     FloodScenario,
     Property,
@@ -56,6 +61,7 @@ interface SmartMapProps {
     zoom?: number;
     showBoundary?: boolean;
     activeFloodLevel?: 'none' | 'ringan' | 'sedang' | 'tinggi' | 'ekstrem';
+    inaRiskLayer?: InaRiskLayerKey;
     amenities?: PropertyAmenity[];
     showControls?: boolean;
     enableMeasure?: boolean;
@@ -76,6 +82,7 @@ export default function SmartMap({
     zoom = 5,
     showBoundary = true,
     activeFloodLevel = 'none',
+    inaRiskLayer = 'none',
     amenities = [],
     showControls = true,
     enableMeasure = true,
@@ -89,6 +96,7 @@ export default function SmartMap({
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<L.Map | null>(null);
     const tileRef = useRef<L.TileLayer | null>(null);
+    const inariskRef = useRef<L.GridLayer | null>(null);
     const overlayGroupRef = useRef<L.LayerGroup | null>(null);
     const measureGroupRef = useRef<L.LayerGroup | null>(null);
     const pickGroupRef = useRef<L.LayerGroup | null>(null);
@@ -170,6 +178,36 @@ export default function SmartMap({
         }).addTo(map);
         tileRef.current.bringToBack();
     }, [layerKey]);
+
+    // Toggle official InaRISK BNPB ArcGIS ImageServer overlay
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map) return;
+        if (inariskRef.current) {
+            map.removeLayer(inariskRef.current);
+            inariskRef.current = null;
+        }
+        if (inaRiskLayer === 'none') return;
+        const def = INARISK_LAYERS.find((l) => l.key === inaRiskLayer);
+        if (!def) return;
+
+        const Grid = L.GridLayer.extend({
+            createTile: (coords: L.Coords) => {
+                const img = document.createElement('img');
+                const bbox = tileXYZToMercatorBBox(coords.x, coords.y, coords.z);
+                img.width = 256;
+                img.height = 256;
+                img.alt = '';
+                img.crossOrigin = 'anonymous';
+                img.style.opacity = '0.58';
+                img.src = `https://gis.bnpb.go.id/server/rest/services/inarisk/${def.servicePath}/exportImage?bbox=${bbox}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
+                return img;
+            },
+        });
+        const layer = new (Grid as unknown as new () => L.GridLayer)();
+        layer.addTo(map);
+        inariskRef.current = layer;
+    }, [inaRiskLayer]);
 
     // Render properties, boundaries, flood scenarios, and amenities
     useEffect(() => {

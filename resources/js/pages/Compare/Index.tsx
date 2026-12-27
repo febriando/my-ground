@@ -28,7 +28,10 @@ export default function CompareIndex({ properties }: { properties: Property[] })
         name: p.title.slice(0, 18),
         banjir: p.risk?.flood_score ?? 0,
         longsor: p.risk?.landslide_score ?? 0,
-        elevasi: p.location?.elevation_m ?? 0,
+        elevasi: Number((p.location?.elevation_m ?? 0).toFixed(1)),
+        hargaJutaPerSqm: Number(
+            (p.price / Math.max(p.land_area, 1) / 1_000_000).toFixed(2),
+        ),
     }));
 
     return (
@@ -163,31 +166,73 @@ export default function CompareIndex({ properties }: { properties: Property[] })
                                             </td>
                                         ))}
                                     </tr>
+                                    <tr>
+                                        <td className="p-3.5 font-bold text-slate-600">Mode Data GIS</td>
+                                        {properties.map((p) => (
+                                            <td key={p.id} className="p-3.5">
+                                                {p.risk?.geo_data_mode === 'hybrid_dem' ? (
+                                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px] uppercase">
+                                                        Hybrid DEM Live
+                                                    </span>
+                                                ) : (
+                                                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold text-[10px] uppercase">
+                                                        Simulasi Demo
+                                                    </span>
+                                                )}
+                                            </td>
+                                        ))}
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
 
-                        <div className="bg-white border border-slate-200 rounded p-5">
-                            <div className="flex items-center justify-between mb-3">
-                                <h2 className="text-sm font-extrabold text-[#0B1F3A]">
-                                    Visualisasi Perbandingan Risiko &amp; Elevasi
-                                </h2>
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 rounded">
-                                    SIMULASI DEMO
-                                </span>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div className="bg-white border border-slate-200 rounded p-5">
+                                <div className="flex items-center justify-between mb-3">
+                                    <h2 className="text-sm font-extrabold text-[#0B1F3A]">
+                                        Perbandingan Skor Risiko Banjir &amp; Longsor
+                                    </h2>
+                                    <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded">
+                                        0–100
+                                    </span>
+                                </div>
+                                <div className="h-72 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={chartData}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                            <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                                            <YAxis tick={{ fontSize: 11 }} />
+                                            <Tooltip />
+                                            <Legend />
+                                            <Bar dataKey="banjir" name="Skor Banjir" fill="#0369A1" />
+                                            <Bar dataKey="longsor" name="Skor Longsor" fill="#D97706" />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
                             </div>
-                            <div className="h-72 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={chartData}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                                        <YAxis tick={{ fontSize: 11 }} />
-                                        <Tooltip />
-                                        <Legend />
-                                        <Bar dataKey="banjir" name="Skor Banjir" fill="#0369A1" />
-                                        <Bar dataKey="longsor" name="Skor Longsor" fill="#D97706" />
-                                    </BarChart>
-                                </ResponsiveContainer>
+
+                            <div className="bg-white border border-slate-200 rounded p-5">
+                                <div className="flex items-center justify-between mb-3">
+                                    <h2 className="text-sm font-extrabold text-[#0B1F3A]">
+                                        Perbandingan Harga / m² &amp; Elevasi
+                                    </h2>
+                                    <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-800 rounded">
+                                        Fase 2
+                                    </span>
+                                </div>
+                                <div className="h-72 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={chartData}>
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                            <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                                            <YAxis tick={{ fontSize: 11 }} />
+                                            <Tooltip />
+                                            <Legend />
+                                            <Bar dataKey="hargaJutaPerSqm" name="Harga/m² (Juta IDR)" fill="#0B1F3A" />
+                                            <Bar dataKey="elevasi" name="Elevasi (mdpl)" fill="#15803D" />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
                             </div>
                         </div>
                     </>
