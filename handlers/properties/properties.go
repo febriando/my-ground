@@ -14,6 +14,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services"
 )
 
 type FilterQuery struct {
@@ -154,9 +155,16 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	valuation, err := actions.ComputeValuation(r, &property)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Properties/Show", inertia.Props{
-		"property": property,
-		"similar":  similar,
+		"property":     property,
+		"similar":      similar,
+		"valuation":    valuation,
+		"aiConfigured": services.From(r).AIConfigured,
 	})
 }
 

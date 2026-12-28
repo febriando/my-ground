@@ -48,6 +48,8 @@ interface AdminProps {
     logs: VerificationLog[];
     regionStats: Array<{ city: string; count: number; avg_price: number }>;
     typeStats: Array<{ type: string; count: number }>;
+    metaConfigured?: boolean;
+    aiConfigured?: boolean;
     stats: {
         total_properties: number;
         active_listings: number;
@@ -67,6 +69,8 @@ export default function AdminIndex({
     logs,
     regionStats,
     typeStats,
+    metaConfigured = false,
+    aiConfigured = false,
     stats,
 }: AdminProps) {
     const [tab, setTab] = useState<AdminTab>('overview');
@@ -381,6 +385,31 @@ export default function AdminIndex({
                 {/* Tab: Manual Facebook Import */}
                 {tab === 'facebook' && (
                     <form onSubmit={submitFacebook} className="bg-white border border-slate-200 rounded p-5 space-y-4">
+                        <div className="bg-slate-50 border border-slate-200 rounded p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div>
+                                <div className="font-extrabold text-[#0B1F3A]">
+                                    Integrasi Resmi Meta Graph API (Phase 3):{' '}
+                                    <span className={metaConfigured ? 'text-emerald-700' : 'text-amber-700'}>
+                                        {metaConfigured ? 'TOKEN TERKONFIGURASI' : 'BELUM DIKONFIGURASI'}
+                                    </span>
+                                </div>
+                                <div className="text-slate-600 mt-0.5">
+                                    AI SDK (<code>go.laravel.com/ai</code>):{' '}
+                                    <strong className={aiConfigured ? 'text-emerald-700' : 'text-amber-700'}>
+                                        {aiConfigured ? 'LLM Siap' : 'Heuristik Lokal (API Key Kosong)'}
+                                    </strong>
+                                    {' '}• Atur <code>META_GRAPH_ACCESS_TOKEN</code> &amp; <code>META_PAGE_ID</code> di <code>.env</code> untuk sinkronisasi Page resmi.
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => router.post('/admin/meta-sync', {}, { preserveScroll: true })}
+                                className="px-3 py-1.5 rounded bg-[#0B1F3A] hover:bg-[#1E3A5F] text-white text-xs font-bold cursor-pointer"
+                            >
+                                Sinkronkan Page Resmi
+                            </button>
+                        </div>
+
                         <div className="bg-blue-50 border border-blue-200 rounded p-3.5 text-xs text-blue-900">
                             <strong>Facebook Property Importer (Input Manual Legal):</strong> Tidak menggunakan scraping ilegal atau melewati pembatasan akses Meta. Setiap listing otomatis diberi label <strong>Sumber: Facebook</strong>, <strong>Belum Diverifikasi</strong>, dan menyimpan tautan postingan asli. Integrasi Meta Graph API resmi dijadwalkan pada Phase 3 setelah izin API tersedia.
                         </div>

@@ -17,6 +17,7 @@ import (
 	"app/handlers/geosyncs"
 	"app/handlers/home"
 	"app/handlers/mapview"
+	"app/handlers/metaimports"
 	"app/handlers/properties"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
@@ -44,6 +45,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		authRoute.Get("/admin", admin.Index).Name("admin.index")
 		authRoute.Post("/admin/verifikasi/{property}", verifications.Store).Name("admin.verify")
 		authRoute.Post("/admin/geo-sync/{property}", geosyncs.Store).Name("admin.geosync")
+		authRoute.Post("/admin/meta-sync", metaimports.Store).Name("admin.meta.sync")
 		authRoute.Post("/admin/impor-facebook", facebookimports.Store).Name("admin.facebook.store")
 		authRoute.Get("/admin/impor-csv/template", csvimports.Show).Name("admin.csv.template")
 		authRoute.Post("/admin/impor-csv", csvimports.Store).Name("admin.csv.store")

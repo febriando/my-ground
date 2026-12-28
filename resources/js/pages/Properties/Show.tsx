@@ -67,12 +67,55 @@ const FLOOD_LEVELS: Array<'none' | 'ringan' | 'sedang' | 'tinggi' | 'ekstrem'> =
     'ekstrem',
 ];
 
+interface ValuationComparable {
+    id: number;
+    title: string;
+    slug: string;
+    city: string;
+    price: number;
+    land_area: number;
+    price_per_sqm: number;
+    flood_score: number;
+    is_demo: boolean;
+}
+
+interface ValuationReport {
+    scope: string;
+    comparable_count: number;
+    property_price_sqm: number;
+    median_price_sqm: number;
+    estimated_min_total: number;
+    estimated_mid_total: number;
+    estimated_max_total: number;
+    deviation_pct: number;
+    verdict: string;
+    multi_hazard_score: number;
+    multi_hazard_label: string;
+    comparables: ValuationComparable[];
+    is_demo: boolean;
+}
+
+interface AIResultPayload {
+    mode: 'llm_live' | 'heuristic_local' | string;
+    provider_note: string;
+    intelligence: {
+        summary: string;
+        pros: string[];
+        cons: string[];
+        price_verdict: string;
+        multi_hazard_note: string;
+    };
+    valuation: ValuationReport;
+}
+
 interface ShowProps {
     property: Property;
     similar: Property[];
+    valuation: ValuationReport;
+    aiConfigured: boolean;
 }
 
-export default function Show({ property, similar }: ShowProps) {
+export default function Show({ property, similar, valuation, aiConfigured }: ShowProps) {
     const { auth, favoriteIds = [], compareIds = [] } = usePage<SharedProps>().props;
     const [tab, setTab] = useState<TabId>('overview');
     const [mapMode, setMapMode] = useState<'2d' | '3d'>('2d');
@@ -81,6 +124,26 @@ export default function Show({ property, similar }: ShowProps) {
     const [liveGeo, setLiveGeo] = useState<LiveGeoReport | null>(null);
     const [liveLoading, setLiveLoading] = useState(false);
     const [liveError, setLiveError] = useState<string | null>(null);
+    const [aiResult, setAiResult] = useState<AIResultPayload | null>(null);
+    const [aiLoading, setAiLoading] = useState(false);
+
+    const runAIAnalysis = async () => {
+        setAiLoading(true);
+        try {
+            const res = await fetch(`/api/properties/${property.slug}/ai-analyze`, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+            });
+            if (res.ok) {
+                const payload = (await res.json()) as AIResultPayload;
+                setAiResult(payload);
+            }
+        } finally {
+            setAiLoading(false);
+        }
+    };
+
+    const currentValuation = aiResult?.valuation ?? valuation;
 
     const fetchLiveGeo = useCallback(
         async (refresh = false) => {
@@ -310,27 +373,93 @@ export default function Show({ property, similar }: ShowProps) {
 
                             {/* AI Property Intelligence Box */}
                             {risk && (
-                                <div className="bg-white border-2 border-[#0B1F3A] rounded p-5">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                        <h2 className="text-base font-extrabold text-[#0B1F3A] flex items-center gap-2">
-                                            <Sparkles className="w-4 h-4 text-[#15803D]" />
-                                            Property Intelligence — Analisis AI
-                                        </h2>
-                                        <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded">
-                                            SIMULASI DEMO • BUKAN SARAN HUKUM
-                                        </span>
+                                <div className="bg-white border-2 border-[#0B1F3A] rounded p-5 space-y-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h2 className="text-base font-extrabold text-[#0B1F3A] flex items-center gap-2">
+                                                <Sparkles className="w-4 h-4 text-[#15803D]" />
+                                                Property Intelligence — AI &amp; Multi-Bencana
+                                            </h2>
+                                            <p className="text-[11px] text-slate-500 mt-0.5">
+                                                {aiResult
+                                                    ? aiResult.provider_note
+                                                    : aiConfigured
+                                                      ? 'AI Agent (go.laravel.com/ai) siap dijalankan.'
+                                                      : 'Mode Heuristik Lokal aktif (API key LLM belum diisi di .env).'}
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span
+                                                className={`px-2 py-0.5 text-[10px] font-bold rounded border ${
+                                                    aiResult?.mode === 'llm_live'
+                                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                                        : 'bg-amber-100 text-amber-900 border-amber-300'
+                                                }`}
+                                            >
+                                                {aiResult?.mode === 'llm_live'
+                                                    ? 'AI LLM LIVE'
+                                                    : 'HEURISTIK LOKAL • BUKAN SARAN HUKUM'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => void runAIAnalysis()}
+                                                disabled={aiLoading}
+                                                className="px-3 py-1 rounded bg-[#0B1F3A] hover:bg-[#1E3A5F] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                            >
+                                                {aiLoading ? 'Menganalisis...' : 'Analisis Ulang AI'}
+                                            </button>
+                                        </div>
                                     </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                        <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                            <div className="text-[10px] font-bold uppercase text-slate-500">
+                                                Risiko Multi-Bencana Komposit
+                                            </div>
+                                            <div className="text-xl font-extrabold text-[#0B1F3A] tabular-nums mt-0.5">
+                                                {currentValuation.multi_hazard_score}/100{' '}
+                                                <span className="text-xs font-bold text-amber-700">
+                                                    ({currentValuation.multi_hazard_label})
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                            <div className="text-[10px] font-bold uppercase text-slate-500">
+                                                Estimasi Nilai Pasar Wajar
+                                            </div>
+                                            <div className="text-sm font-extrabold text-[#15803D] tabular-nums mt-1">
+                                                {formatIDR(currentValuation.estimated_min_total, true)} –{' '}
+                                                {formatIDR(currentValuation.estimated_max_total, true)}
+                                            </div>
+                                        </div>
+                                        <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                            <div className="text-[10px] font-bold uppercase text-slate-500">
+                                                Selisih vs Median Pembanding
+                                            </div>
+                                            <div className="text-xl font-extrabold text-[#0B1F3A] tabular-nums mt-0.5">
+                                                {currentValuation.deviation_pct >= 0 ? '+' : ''}
+                                                {currentValuation.deviation_pct.toFixed(1)}%
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     <p className="text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded p-3.5 leading-relaxed">
-                                        &ldquo;{risk.ai_summary}&rdquo;
+                                        &ldquo;{aiResult?.intelligence.summary ?? risk.ai_summary}&rdquo;
                                     </p>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                    {aiResult?.intelligence.multi_hazard_note && (
+                                        <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">
+                                            <strong>Catatan Multi-Bencana:</strong> {aiResult.intelligence.multi_hazard_note}
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className="bg-emerald-50 border border-emerald-200 rounded p-3.5">
                                             <div className="text-xs font-bold text-emerald-900 uppercase mb-2 flex items-center gap-1.5">
                                                 <CheckCircle2 className="w-4 h-4" /> Kelebihan Lokasi
                                             </div>
                                             <ul className="space-y-1.5 text-xs text-emerald-900">
-                                                {aiPros.map((item, i) => (
+                                                {(aiResult?.intelligence.pros ?? aiPros).map((item, i) => (
                                                     <li key={i}>• {item}</li>
                                                 ))}
                                             </ul>
@@ -340,15 +469,15 @@ export default function Show({ property, similar }: ShowProps) {
                                                 <AlertTriangle className="w-4 h-4" /> Catatan &amp; Pemeriksaan Lanjutan
                                             </div>
                                             <ul className="space-y-1.5 text-xs text-amber-900">
-                                                {aiCons.map((item, i) => (
+                                                {(aiResult?.intelligence.cons ?? aiCons).map((item, i) => (
                                                     <li key={i}>• {item}</li>
                                                 ))}
                                             </ul>
                                         </div>
                                     </div>
 
-                                    <div className="mt-3 text-xs text-slate-600">
-                                        <strong>Estimasi Pasar:</strong> {risk.ai_price_verdict}
+                                    <div className="text-xs text-slate-600">
+                                        <strong>Estimasi Pasar:</strong> {aiResult?.intelligence.price_verdict ?? risk.ai_price_verdict}
                                     </div>
                                 </div>
                             )}
@@ -809,46 +938,128 @@ export default function Show({ property, similar }: ShowProps) {
 
                     {/* Tab 8: Price Analysis */}
                     {tab === 'price' && (
-                        <div className="bg-white border border-slate-200 rounded p-5 space-y-4">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-extrabold text-[#0B1F3A]">
-                                    Tren Estimasi Harga Pasar per m²
-                                </h2>
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded">
-                                    DATA DEMO
-                                </span>
-                            </div>
-                            {property.prices && property.prices.length > 0 ? (
-                                <div className="h-72 w-full">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <AreaChart data={property.prices}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                                            <XAxis dataKey="year" tick={{ fontSize: 11 }} />
-                                            <YAxis
-                                                tick={{ fontSize: 11 }}
-                                                tickFormatter={(v) => `${(Number(v) / 1_000_000).toFixed(1)}Jt`}
-                                            />
-                                            <Tooltip
-                                                formatter={(v) => [formatIDR(Number(v)), 'Harga / m²']}
-                                            />
-                                            <Area
-                                                type="monotone"
-                                                dataKey="price_per_sqm"
-                                                stroke="#0B1F3A"
-                                                fill="#DBEAFE"
-                                                strokeWidth={2}
-                                            />
-                                        </AreaChart>
-                                    </ResponsiveContainer>
+                        <div className="space-y-5">
+                            <div className="bg-white border-2 border-[#0B1F3A] rounded p-5 space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                                            Estimasi Harga Pasar Komparatif (Phase 3)
+                                        </h2>
+                                        <p className="text-xs text-slate-500">
+                                            {currentValuation.scope} ({currentValuation.comparable_count} listing pembanding)
+                                        </p>
+                                    </div>
+                                    <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded">
+                                        BERBASIS DATA LISTING DEMO
+                                    </span>
                                 </div>
-                            ) : (
-                                <p className="text-xs text-slate-500">Belum ada data historis harga.</p>
-                            )}
-                            {risk && (
+
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                        <div className="text-slate-500 uppercase font-bold text-[10px]">Harga / m² Ini</div>
+                                        <div className="text-sm font-extrabold text-[#0B1F3A] tabular-nums mt-1">
+                                            {formatIDR(currentValuation.property_price_sqm)}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                        <div className="text-slate-500 uppercase font-bold text-[10px]">Median Pasar / m²</div>
+                                        <div className="text-sm font-extrabold text-[#15803D] tabular-nums mt-1">
+                                            {formatIDR(currentValuation.median_price_sqm)}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                        <div className="text-slate-500 uppercase font-bold text-[10px]">Rentang Nilai Wajar</div>
+                                        <div className="text-sm font-extrabold text-[#0B1F3A] tabular-nums mt-1">
+                                            {formatIDR(currentValuation.estimated_min_total, true)} –{' '}
+                                            {formatIDR(currentValuation.estimated_max_total, true)}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                                        <div className="text-slate-500 uppercase font-bold text-[10px]">Deviasi Harga</div>
+                                        <div className="text-sm font-extrabold text-[#0B1F3A] tabular-nums mt-1">
+                                            {currentValuation.deviation_pct >= 0 ? '+' : ''}
+                                            {currentValuation.deviation_pct.toFixed(1)}%
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-3">
-                                    <strong>Catatan AI Estimasi Harga:</strong> {risk.ai_price_verdict}
+                                    <strong>Kesimpulan Valuasi:</strong> {currentValuation.verdict}
                                 </div>
-                            )}
+
+                                {currentValuation.comparables.length > 0 && (
+                                    <div className="overflow-x-auto border border-slate-200 rounded">
+                                        <table className="w-full text-left text-xs border-collapse">
+                                            <thead>
+                                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                                                    <th className="py-2 px-3">Properti Pembanding</th>
+                                                    <th className="py-2 px-3">Kota</th>
+                                                    <th className="py-2 px-3 text-right">LT</th>
+                                                    <th className="py-2 px-3 text-right">Harga/m²</th>
+                                                    <th className="py-2 px-3 text-right">Banjir</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {currentValuation.comparables.map((c) => (
+                                                    <tr key={c.id}>
+                                                        <td className="py-2 px-3">
+                                                            <Link
+                                                                href={`/properti/${c.slug}`}
+                                                                className="font-bold text-[#0B1F3A] hover:text-[#15803D]"
+                                                            >
+                                                                {c.title}
+                                                            </Link>
+                                                        </td>
+                                                        <td className="py-2 px-3 text-slate-600">{c.city}</td>
+                                                        <td className="py-2 px-3 text-right tabular-nums">{c.land_area} m²</td>
+                                                        <td className="py-2 px-3 text-right font-bold tabular-nums">
+                                                            {formatIDR(c.price_per_sqm)}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right tabular-nums">{c.flood_score}/100</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="bg-white border border-slate-200 rounded p-5 space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                                        Tren Estimasi Harga Pasar per m²
+                                    </h2>
+                                    <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded">
+                                        DATA DEMO
+                                    </span>
+                                </div>
+                                {property.prices && property.prices.length > 0 ? (
+                                    <div className="h-72 w-full">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <AreaChart data={property.prices}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                                <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                                                <YAxis
+                                                    tick={{ fontSize: 11 }}
+                                                    tickFormatter={(v) => `${(Number(v) / 1_000_000).toFixed(1)}Jt`}
+                                                />
+                                                <Tooltip
+                                                    formatter={(v) => [formatIDR(Number(v)), 'Harga / m²']}
+                                                />
+                                                <Area
+                                                    type="monotone"
+                                                    dataKey="price_per_sqm"
+                                                    stroke="#0B1F3A"
+                                                    fill="#DBEAFE"
+                                                    strokeWidth={2}
+                                                />
+                                            </AreaChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-slate-500">Belum ada data historis harga.</p>
+                                )}
+                            </div>
                         </div>
                     )}
 

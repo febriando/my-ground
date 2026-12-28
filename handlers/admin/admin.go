@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services"
 )
 
 type RegionStat struct {
@@ -103,13 +104,17 @@ func Index(r *web.Request) *web.Response {
 	}
 	slices.SortFunc(typeStats, func(a, b TypeStat) int { return cmp.Compare(b.Count, a.Count) })
 
+	svc := services.From(r)
+
 	return inertia.Render("Admin/Index", inertia.Props{
-		"properties":  properties,
-		"users":       users,
-		"sources":     sources,
-		"logs":        logs,
-		"regionStats": regionStats,
-		"typeStats":   typeStats,
+		"properties":     properties,
+		"users":          users,
+		"sources":        sources,
+		"logs":           logs,
+		"regionStats":    regionStats,
+		"typeStats":      typeStats,
+		"metaConfigured": svc.MetaConfigured(),
+		"aiConfigured":   svc.AIConfigured,
 		"stats": map[string]int{
 			"total_properties": len(properties),
 			"active_listings":  activeCount,
