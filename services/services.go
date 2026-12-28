@@ -9,10 +9,11 @@ import (
 )
 
 type Services struct {
-	AIConfigured    bool
-	AIProvider      string
-	MetaAccessToken string
-	MetaPageID      string
+	AIConfigured         bool
+	AIProvider           string
+	MetaAccessToken      string
+	MetaPageID           string
+	OpenTopographyAPIKey string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -23,15 +24,20 @@ func New(env *config.Env, app *laravel.App) Services {
 		env.String("LARAVEL_CLOUD_API_KEY") != ""
 
 	return Services{
-		AIConfigured:    hasKey,
-		AIProvider:      provider,
-		MetaAccessToken: strings.TrimSpace(env.String("META_GRAPH_ACCESS_TOKEN")),
-		MetaPageID:      strings.TrimSpace(env.String("META_PAGE_ID")),
+		AIConfigured:         hasKey,
+		AIProvider:           provider,
+		MetaAccessToken:      strings.TrimSpace(env.String("META_GRAPH_ACCESS_TOKEN")),
+		MetaPageID:           strings.TrimSpace(env.String("META_PAGE_ID")),
+		OpenTopographyAPIKey: strings.TrimSpace(env.String("OPENTOPOGRAPHY_API_KEY")),
 	}
 }
 
 func (s *Services) MetaConfigured() bool {
 	return s.MetaAccessToken != "" && s.MetaPageID != ""
+}
+
+func (s *Services) OpenTopographyConfigured() bool {
+	return s.OpenTopographyAPIKey != ""
 }
 
 func From(ctx context.Context) *Services {

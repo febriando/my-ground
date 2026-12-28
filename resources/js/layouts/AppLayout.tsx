@@ -230,7 +230,7 @@ export default function AppLayout({
                 )}
             </header>
 
-            <div className="bg-amber-50 border-b border-amber-200 text-amber-900">
+            {/* <div className="bg-amber-50 border-b border-amber-200 text-amber-900">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 text-[11px] font-medium flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
@@ -241,7 +241,7 @@ export default function AppLayout({
                         &ldquo;Know Your Property Before You Buy.&rdquo;
                     </span>
                 </div>
-            </div>
+            </div> */}
 
             {visibleToast && (
                 <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-[#0B1F3A] text-white border border-emerald-500 rounded px-4 py-3 flex items-center justify-between gap-3">

@@ -168,3 +168,37 @@ export function parseGeoJSONPolygon(raw?: string | null): [number, number][] {
         return [];
     }
 }
+
+export function polygonAreaSqm(points: [number, number][]): number {
+    if (points.length < 3) return 0;
+    const R = 6378137;
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    let sum = 0;
+    for (let i = 0; i < points.length; i++) {
+        const [lat1, lon1] = points[i];
+        const [lat2, lon2] = points[(i + 1) % points.length];
+        sum +=
+            toRad(lon2 - lon1) *
+            (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+    }
+    return Math.abs((sum * R * R) / 2);
+}
+
+export function polygonPerimeterM(points: [number, number][]): number {
+    if (points.length < 2) return 0;
+    let total = 0;
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        total += haversineMeters(a[0], a[1], b[0], b[1]);
+    }
+    return total;
+}
+
+export function googleEarthWebUrl(lat: number, lng: number): string {
+    return `https://earth.google.com/web/@${lat.toFixed(6)},${lng.toFixed(6)},80a,320d,35y,0h,45t,0r`;
+}
+
+export function googleStreetViewUrl(lat: number, lng: number): string {
+    return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}

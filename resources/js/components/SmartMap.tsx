@@ -8,6 +8,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+    BASE_MAPS,
+    type BaseLayerKey as SharedBaseLayerKey,
+    getBaseMap,
+    resolveBaseLayerKey,
+} from '../lib/basemaps';
+import {
     amenityCategoryLabel,
     floodBadgeStyle,
     formatIDR,
@@ -25,25 +31,7 @@ import type {
     PropertyAmenity,
 } from '../types/property';
 
-export type BaseLayerKey = 'satellite' | 'street' | 'terrain';
-
-const TILE_LAYERS: Record<BaseLayerKey, { label: string; url: string; attr: string }> = {
-    satellite: {
-        label: 'Satelit',
-        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
-    },
-    street: {
-        label: 'Peta Jalan',
-        url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        attr: '&copy; OpenStreetMap contributors',
-    },
-    terrain: {
-        label: 'Topografi',
-        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-        attr: '&copy; OpenTopoMap (CC-BY-SA)',
-    },
-};
+export type BaseLayerKey = SharedBaseLayerKey | 'terrain';
 
 const FLOOD_COLORS: Record<string, { color: string; fill: string; opacity: number }> = {
     ringan: { color: '#0284C7', fill: '#38BDF8', opacity: 0.32 },
@@ -101,7 +89,9 @@ export default function SmartMap({
     const measureGroupRef = useRef<L.LayerGroup | null>(null);
     const pickGroupRef = useRef<L.LayerGroup | null>(null);
 
-    const [layerKey, setLayerKey] = useState<BaseLayerKey>(defaultLayer);
+    const [layerKey, setLayerKey] = useState<SharedBaseLayerKey>(() =>
+        resolveBaseLayerKey(defaultLayer),
+    );
     const [measuring, setMeasuring] = useState(false);
     const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
 
@@ -130,9 +120,10 @@ export default function SmartMap({
             scrollWheelZoom: true,
         });
 
-        const tileDef = TILE_LAYERS[layerKey];
-        tileRef.current = L.tileLayer(tileDef.url, {
+        const tileDef = getBaseMap(layerKey);
+        tileRef.current = L.tileLayer(tileDef.leafletUrl, {
             attribution: tileDef.attr,
+            maxNativeZoom: tileDef.maxNativeZoom,
             maxZoom: 19,
         }).addTo(map);
 
@@ -171,9 +162,10 @@ export default function SmartMap({
         if (tileRef.current) {
             map.removeLayer(tileRef.current);
         }
-        const tileDef = TILE_LAYERS[layerKey];
-        tileRef.current = L.tileLayer(tileDef.url, {
+        const tileDef = getBaseMap(layerKey);
+        tileRef.current = L.tileLayer(tileDef.leafletUrl, {
             attribution: tileDef.attr,
+            maxNativeZoom: tileDef.maxNativeZoom,
             maxZoom: 19,
         }).addTo(map);
         tileRef.current.bringToBack();
@@ -413,22 +405,20 @@ export default function SmartMap({
 
             {showControls && (
                 <div className="absolute top-3 right-3 z-20 flex flex-col gap-2 items-end">
-                    <div className="bg-white border border-slate-300 rounded p-1 flex items-center gap-1">
-                        <Layers className="w-3.5 h-3.5 text-slate-500 ml-1" />
-                        {(Object.keys(TILE_LAYERS) as BaseLayerKey[]).map((key) => (
-                            <button
-                                key={key}
-                                type="button"
-                                onClick={() => setLayerKey(key)}
-                                className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer transition-colors ${
-                                    layerKey === key
-                                        ? 'bg-[#0B1F3A] text-white'
-                                        : 'text-slate-700 hover:bg-slate-100'
-                                }`}
-                            >
-                                {TILE_LAYERS[key].label}
-                            </button>
-                        ))}
+                    <div className="bg-white border border-slate-300 rounded px-2 py-1 flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <select
+                            value={layerKey}
+                            onChange={(e) => setLayerKey(e.target.value as SharedBaseLayerKey)}
+                            aria-label="Pilih Basemap"
+                            className="text-[11px] font-bold text-[#0B1F3A] bg-white focus:outline-none cursor-pointer"
+                        >
+                            {BASE_MAPS.map((b) => (
+                                <option key={b.key} value={b.key}>
+                                    {b.label}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
                     {enableMeasure && (

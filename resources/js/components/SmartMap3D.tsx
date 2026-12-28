@@ -1,5 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import {
+    Building2,
     Compass,
     Layers,
     Mountain,
@@ -10,6 +11,11 @@ import {
     Waves,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    BASE_MAPS,
+    type BaseLayerKey,
+    resolveBaseLayerKey,
+} from '../lib/basemaps';
 import { floodBadgeStyle, formatIDR, parseGeoJSONPolygon } from '../lib/format';
 import {
     type InaRiskLayerKey,
@@ -17,13 +23,13 @@ import {
 } from '../lib/inarisk';
 import type { FloodScenario, Property } from '../types/property';
 
-type BaseLayer3D = 'satellite' | 'street' | 'terrain';
+type BaseLayer3D = BaseLayerKey | 'terrain';
 
-const FLOOD_EXTRUSION_STYLES: Record<string, { color: string; heightM: number }> = {
-    ringan: { color: '#38BDF8', heightM: 2.2 },
-    sedang: { color: '#FBBF24', heightM: 4.5 },
-    tinggi: { color: '#FB923C', heightM: 8.0 },
-    ekstrem: { color: '#EF4444', heightM: 12.5 },
+const FLOOD_OVERLAY_STYLES: Record<string, { color: string; outline: string; opacity: number }> = {
+    ringan: { color: '#38BDF8', outline: '#0284C7', opacity: 0.42 },
+    sedang: { color: '#FBBF24', outline: '#D97706', opacity: 0.46 },
+    tinggi: { color: '#FB923C', outline: '#EA580C', opacity: 0.50 },
+    ekstrem: { color: '#EF4444', outline: '#B91C1C', opacity: 0.56 },
 };
 
 interface SmartMap3DProps {
@@ -78,10 +84,13 @@ export default function SmartMap3D({
     const loadedRef = useRef(false);
 
     const [webglOk] = useState<boolean>(() => checkWebGLSupport());
-    const [layerKey, setLayerKey] = useState<BaseLayer3D>(defaultLayer);
+    const [layerKey, setLayerKey] = useState<BaseLayerKey>(() =>
+        resolveBaseLayerKey(defaultLayer),
+    );
     const [terrainEnabled, setTerrainEnabled] = useState(true);
+    const [buildingsEnabled, setBuildingsEnabled] = useState(true);
     const [exaggeration, setExaggeration] = useState(1.8);
-    const [pitch, setPitch] = useState(58);
+    const [pitch, setPitch] = useState(56);
     const [orbiting, setOrbiting] = useState(false);
 
     const activeProperty = useMemo(() => {
@@ -126,7 +135,7 @@ export default function SmartMap3D({
         if (activeFloodLevel === 'none') {
             return { type: 'FeatureCollection' as const, features: [] };
         }
-        const style = FLOOD_EXTRUSION_STYLES[activeFloodLevel] ?? FLOOD_EXTRUSION_STYLES.ringan;
+        const style = FLOOD_OVERLAY_STYLES[activeFloodLevel] ?? FLOOD_OVERLAY_STYLES.ringan;
         const features = properties
             .map((p) => {
                 const sc: FloodScenario | undefined = p.flood_scenarios?.find(
@@ -141,7 +150,8 @@ export default function SmartMap3D({
                         id: p.id,
                         label: sc.label,
                         color: style.color,
-                        height: style.heightM,
+                        outline: style.outline,
+                        opacity: style.opacity,
                     },
                     geometry: {
                         type: 'Polygon' as const,
@@ -163,7 +173,66 @@ export default function SmartMap3D({
 
         const initialLng = activeProperty?.location?.longitude ?? 106.8272;
         const initialLat = activeProperty?.location?.latitude ?? -6.1754;
-        const initialZoom = activeProperty?.location ? 15.6 : 5;
+        const initialElev = activeProperty?.location?.elevation_m ?? 0;
+        const initialZoom = activeProperty?.location
+            ? initialElev >= 120
+                ? 13.2
+                : 14.5
+            : 5;
+
+        const initialLayer = resolveBaseLayerKey(defaultLayer);
+        const sources: Record<string, maplibregl.SourceSpecification> = {
+            terrainDem: {
+                type: 'raster-dem',
+                tiles: [
+                    'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+                ],
+                tileSize: 256,
+                encoding: 'terrarium',
+                maxzoom: 15,
+            },
+            hillshadeDem: {
+                type: 'raster-dem',
+                tiles: [
+                    'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+                ],
+                tileSize: 256,
+                encoding: 'terrarium',
+                maxzoom: 15,
+            },
+            openmaptiles: {
+                type: 'vector',
+                url: 'https://tiles.openfreemap.org/planet',
+                attribution: 'OpenFreeMap © OpenStreetMap',
+            },
+            boundaries: {
+                type: 'geojson',
+                data: boundaryFC,
+            },
+            floods: {
+                type: 'geojson',
+                data: floodFC,
+            },
+        };
+
+        const rasterLayers: maplibregl.LayerSpecification[] = [];
+        BASE_MAPS.forEach((b) => {
+            sources[`bm-${b.key}`] = {
+                type: 'raster',
+                tiles: [b.maplibreUrl],
+                tileSize: 256,
+                maxzoom: b.maxNativeZoom,
+                attribution: b.attr,
+            };
+            rasterLayers.push({
+                id: `bm-layer-${b.key}`,
+                type: 'raster',
+                source: `bm-${b.key}`,
+                layout: {
+                    visibility: b.key === initialLayer ? 'visible' : 'none',
+                },
+            });
+        });
 
         const map = new maplibregl.Map({
             container: containerRef.current,
@@ -171,76 +240,78 @@ export default function SmartMap3D({
             zoom: initialZoom,
             pitch,
             bearing: -24,
-            maxPitch: 78,
+            minZoom: 4,
+            maxZoom: 17.6,
+            maxPitch: 75,
             style: {
                 version: 8,
-                sources: {
-                    satellite: {
-                        type: 'raster',
-                        tiles: [
-                            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-                        ],
-                        tileSize: 256,
-                        attribution: 'Esri World Imagery',
-                    },
-                    street: {
-                        type: 'raster',
-                        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-                        tileSize: 256,
-                        attribution: 'OpenStreetMap contributors',
-                    },
-                    terrainBase: {
-                        type: 'raster',
-                        tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-                        tileSize: 256,
-                        attribution: 'OpenTopoMap',
-                    },
-                    terrainDem: {
-                        type: 'raster-dem',
-                        tiles: [
-                            'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-                        ],
-                        tileSize: 256,
-                        encoding: 'terrarium',
-                        maxzoom: 15,
-                    },
-                    boundaries: {
-                        type: 'geojson',
-                        data: boundaryFC,
-                    },
-                    floods: {
-                        type: 'geojson',
-                        data: floodFC,
-                    },
+                sky: {
+                    'sky-color': '#93C5FD',
+                    'sky-horizon-blend': 0.5,
+                    'horizon-color': '#E2E8F0',
+                    'horizon-fog-blend': 0.45,
+                    'fog-color': '#CBD5E1',
+                    'fog-ground-blend': 0.25,
                 },
+                sources,
                 layers: [
+                    ...rasterLayers,
                     {
-                        id: 'sat-layer',
-                        type: 'raster',
-                        source: 'satellite',
-                        layout: { visibility: defaultLayer === 'satellite' ? 'visible' : 'none' },
+                        id: 'hillshade-layer',
+                        type: 'hillshade',
+                        source: 'hillshadeDem',
+                        paint: {
+                            'hillshade-exaggeration': 0.38,
+                            'hillshade-shadow-color': '#1E293B',
+                            'hillshade-highlight-color': '#FFFFFF',
+                            'hillshade-accent-color': '#334155',
+                        },
                     },
                     {
-                        id: 'street-layer',
-                        type: 'raster',
-                        source: 'street',
-                        layout: { visibility: defaultLayer === 'street' ? 'visible' : 'none' },
-                    },
-                    {
-                        id: 'terrain-base-layer',
-                        type: 'raster',
-                        source: 'terrainBase',
-                        layout: { visibility: defaultLayer === 'terrain' ? 'visible' : 'none' },
-                    },
-                    {
-                        id: 'flood-3d-layer',
-                        type: 'fill-extrusion',
+                        id: 'flood-fill-layer',
+                        type: 'fill',
                         source: 'floods',
                         paint: {
-                            'fill-extrusion-color': ['get', 'color'],
-                            'fill-extrusion-height': ['get', 'height'],
-                            'fill-extrusion-base': 0,
-                            'fill-extrusion-opacity': 0.58,
+                            'fill-color': ['get', 'color'],
+                            'fill-opacity': ['get', 'opacity'],
+                        },
+                    },
+                    {
+                        id: 'flood-outline-layer',
+                        type: 'line',
+                        source: 'floods',
+                        paint: {
+                            'line-color': ['get', 'outline'],
+                            'line-width': 2.5,
+                        },
+                    },
+                    {
+                        id: 'osm-3d-buildings',
+                        type: 'fill-extrusion',
+                        source: 'openmaptiles',
+                        'source-layer': 'building',
+                        minzoom: 13.5,
+                        paint: {
+                            'fill-extrusion-color': [
+                                'interpolate',
+                                ['linear'],
+                                ['coalesce', ['get', 'render_height'], 6],
+                                0, '#CBD5E1',
+                                20, '#94A3B8',
+                                60, '#64748B',
+                                150, '#334155',
+                            ],
+                            'fill-extrusion-height': [
+                                'coalesce',
+                                ['get', 'render_height'],
+                                6,
+                            ],
+                            'fill-extrusion-base': [
+                                'coalesce',
+                                ['get', 'render_min_height'],
+                                0,
+                            ],
+                            'fill-extrusion-opacity': 0.85,
                         },
                     },
                     {
@@ -251,7 +322,7 @@ export default function SmartMap3D({
                             'fill-extrusion-color': ['get', 'color'],
                             'fill-extrusion-height': ['get', 'height'],
                             'fill-extrusion-base': 0,
-                            'fill-extrusion-opacity': 0.78,
+                            'fill-extrusion-opacity': 0.82,
                         },
                     },
                     {
@@ -260,7 +331,7 @@ export default function SmartMap3D({
                         source: 'boundaries',
                         paint: {
                             'line-color': '#16A34A',
-                            'line-width': 2.5,
+                            'line-width': 3,
                         },
                     },
                 ],
@@ -301,16 +372,16 @@ export default function SmartMap3D({
     useEffect(() => {
         const map = mapRef.current;
         if (!map || !loadedRef.current) return;
-        const vis = (match: boolean) => (match ? 'visible' : 'none');
-        if (map.getLayer('sat-layer')) {
-            map.setLayoutProperty('sat-layer', 'visibility', vis(layerKey === 'satellite'));
-        }
-        if (map.getLayer('street-layer')) {
-            map.setLayoutProperty('street-layer', 'visibility', vis(layerKey === 'street'));
-        }
-        if (map.getLayer('terrain-base-layer')) {
-            map.setLayoutProperty('terrain-base-layer', 'visibility', vis(layerKey === 'terrain'));
-        }
+        BASE_MAPS.forEach((b) => {
+            const id = `bm-layer-${b.key}`;
+            if (map.getLayer(id)) {
+                map.setLayoutProperty(
+                    id,
+                    'visibility',
+                    b.key === layerKey ? 'visible' : 'none',
+                );
+            }
+        });
     }, [layerKey]);
 
     // Update terrain toggle & exaggeration
@@ -322,7 +393,23 @@ export default function SmartMap3D({
         } else {
             map.setTerrain(null);
         }
+        if (map.getLayer('hillshade-layer')) {
+            map.setLayoutProperty('hillshade-layer', 'visibility', terrainEnabled ? 'visible' : 'none');
+        }
     }, [terrainEnabled, exaggeration]);
+
+    // Update OSM 3D buildings toggle
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || !loadedRef.current) return;
+        if (map.getLayer('osm-3d-buildings')) {
+            map.setLayoutProperty(
+                'osm-3d-buildings',
+                'visibility',
+                buildingsEnabled ? 'visible' : 'none',
+            );
+        }
+    }, [buildingsEnabled]);
 
     // Update GeoJSON sources
     useEffect(() => {
@@ -362,7 +449,7 @@ export default function SmartMap3D({
                 source: 'inarisk-src',
                 paint: { 'raster-opacity': 0.58 },
             },
-            'flood-3d-layer',
+            'flood-fill-layer',
         );
     }, [inaRiskLayer]);
 
@@ -392,7 +479,7 @@ export default function SmartMap3D({
                 if (onSelectProperty) onSelectProperty(p);
                 map.flyTo({
                     center: [loc.longitude, loc.latitude],
-                    zoom: 16.2,
+                    zoom: loc.elevation_m >= 120 ? 13.2 : 14.5,
                     pitch,
                     essential: true,
                     duration: 1100,
@@ -412,9 +499,10 @@ export default function SmartMap3D({
         if (!map || !selectedSlug) return;
         const target = properties.find((p) => p.slug === selectedSlug);
         if (!target?.location) return;
+        const elev = target.location.elevation_m;
         map.flyTo({
             center: [target.location.longitude, target.location.latitude],
-            zoom: 16.2,
+            zoom: elev >= 120 ? 13.2 : 14.5,
             pitch,
             essential: true,
             duration: 1000,
@@ -441,11 +529,11 @@ export default function SmartMap3D({
         const map = mapRef.current;
         if (!map) return;
         const loc = activeProperty?.location;
-        setPitch(58);
+        setPitch(56);
         map.flyTo({
             center: loc ? [loc.longitude, loc.latitude] : [106.8272, -6.1754],
-            zoom: loc ? 16 : 5,
-            pitch: 58,
+            zoom: loc ? (loc.elevation_m >= 120 ? 13.2 : 14.5) : 5,
+            pitch: 56,
             bearing: -24,
             duration: 900,
         });
@@ -479,28 +567,20 @@ export default function SmartMap3D({
 
             {/* Top-Right Basemap & Orbit Controls */}
             <div className="absolute top-3 right-3 z-20 flex flex-col gap-2 items-end">
-                <div className="bg-white border border-slate-300 rounded p-1 flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5 text-slate-500 ml-1" />
-                    {(
-                        [
-                            { id: 'satellite', label: 'Satelit' },
-                            { id: 'street', label: 'Jalan' },
-                            { id: 'terrain', label: 'Kontur' },
-                        ] as const
-                    ).map((l) => (
-                        <button
-                            key={l.id}
-                            type="button"
-                            onClick={() => setLayerKey(l.id)}
-                            className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                                layerKey === l.id
-                                    ? 'bg-[#0B1F3A] text-white'
-                                    : 'text-slate-700 hover:bg-slate-100'
-                            }`}
-                        >
-                            {l.label}
-                        </button>
-                    ))}
+                <div className="bg-white border border-slate-300 rounded px-2 py-1 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <select
+                        value={layerKey}
+                        onChange={(e) => setLayerKey(e.target.value as BaseLayerKey)}
+                        aria-label="Pilih Basemap 3D"
+                        className="text-[11px] font-bold text-[#0B1F3A] bg-white focus:outline-none cursor-pointer"
+                    >
+                        {BASE_MAPS.map((b) => (
+                            <option key={b.key} value={b.key}>
+                                {b.label}
+                            </option>
+                        ))}
+                    </select>
                 </div>
 
                 <div className="bg-white border border-slate-300 rounded p-1 flex items-center gap-1">
@@ -542,7 +622,7 @@ export default function SmartMap3D({
                 </div>
             </div>
 
-            {/* Bottom-Left 3D Terrain & Pitch Controls */}
+            {/* Bottom-Left 3D Terrain, Buildings & Pitch Controls */}
             <div className="absolute bottom-3 left-3 z-20 bg-white border border-slate-300 rounded p-2.5 w-64 space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
                     <label className="font-bold text-[#0B1F3A] flex items-center gap-1.5 cursor-pointer">
@@ -560,6 +640,17 @@ export default function SmartMap3D({
                     </span>
                 </div>
 
+                <label className="font-bold text-[#0B1F3A] flex items-center gap-1.5 cursor-pointer">
+                    <input
+                        type="checkbox"
+                        checked={buildingsEnabled}
+                        onChange={(e) => setBuildingsEnabled(e.target.checked)}
+                        className="accent-[#15803D]"
+                    />
+                    <Building2 className="w-3.5 h-3.5 text-[#0369A1]" />
+                    Bangunan 3D (OpenFreeMap OSM)
+                </label>
+
                 <div>
                     <div className="flex justify-between font-semibold text-slate-600 mb-0.5">
                         <span>Kemiringan Kamera (Pitch)</span>
@@ -568,7 +659,7 @@ export default function SmartMap3D({
                     <input
                         type="range"
                         min={0}
-                        max={75}
+                        max={78}
                         step={1}
                         value={pitch}
                         onChange={(e) => {
@@ -591,7 +682,7 @@ export default function SmartMap3D({
                         <input
                             type="range"
                             min={1}
-                            max={3}
+                            max={4}
                             step={0.1}
                             value={exaggeration}
                             onChange={(e) => setExaggeration(Number(e.target.value))}

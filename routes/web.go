@@ -10,6 +10,7 @@ import (
 
 	"app/handlers/account"
 	"app/handlers/admin"
+	"app/handlers/boundaryadjusts"
 	"app/handlers/comparisons"
 	"app/handlers/csvimports"
 	"app/handlers/facebookimports"
@@ -34,6 +35,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		authRoute.Post("/properti", properties.Store).Name("properties.store")
 		authRoute.Get("/properti/{property}/edit", properties.Edit).Name("properties.edit")
 		authRoute.Put("/properti/{property}", properties.Update).Name("properties.update")
+		authRoute.Put("/properti/{property}/kalibrasi", boundaryadjusts.Update).Name("properties.calibrate")
 		authRoute.Delete("/properti/{property}", properties.Destroy).Name("properties.destroy")
 
 		authRoute.Get("/favorit", favorites.Index).Name("favorites.index")

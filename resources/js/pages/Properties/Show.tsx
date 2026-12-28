@@ -27,7 +27,9 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import BoundaryCalibrator from '../../components/BoundaryCalibrator';
 import LiveGeoPanel, { type LiveGeoReport } from '../../components/LiveGeoPanel';
+import OpenTopoPanel from '../../components/OpenTopoPanel';
 import PropertyCard from '../../components/PropertyCard';
 import SmartMap from '../../components/SmartMap';
 import SmartMap3D from '../../components/SmartMap3D';
@@ -37,6 +39,8 @@ import {
     FALLBACK_PROPERTY_IMAGE,
     floodBadgeStyle,
     formatIDR,
+    googleEarthWebUrl,
+    googleStreetViewUrl,
     priceUnitLabel,
     primaryImageUrl,
     propertyTypeLabel,
@@ -118,8 +122,12 @@ interface ShowProps {
 export default function Show({ property, similar, valuation, aiConfigured }: ShowProps) {
     const { auth, favoriteIds = [], compareIds = [] } = usePage<SharedProps>().props;
     const [tab, setTab] = useState<TabId>('overview');
-    const [mapMode, setMapMode] = useState<'2d' | '3d'>('2d');
+    const [mapMode, setMapMode] = useState<'2d' | '3d' | 'adjust'>('2d');
     const [floodSlider, setFloodSlider] = useState(2);
+    const canAdjust = Boolean(
+        auth?.user &&
+            (auth.user.role === 'admin' || auth.user.id === property.user_id),
+    );
     const [copied, setCopied] = useState(false);
     const [liveGeo, setLiveGeo] = useState<LiveGeoReport | null>(null);
     const [liveLoading, setLiveLoading] = useState(false);
@@ -579,12 +587,14 @@ export default function Show({ property, similar, valuation, aiConfigured }: Sho
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h2 className="text-base font-extrabold text-[#0B1F3A]">
-                                        Peta Satelit, 3D Terrain, Batas Bidang &amp; Pengukuran Jarak
+                                        Peta Satelit, 3D Terrain, Batas Bidang &amp; Kalibrasi
                                     </h2>
                                     <p className="text-xs text-slate-500">
-                                        {mapMode === '3d'
-                                            ? 'Mode 3D MapLibre: putar kamera, atur pitch & skala elevasi, dan lihat volume genangan 3D.'
-                                            : 'Gunakan tombol Ukur Jarak untuk mengukur ke jalan utama atau fasilitas umum.'}
+                                        {mapMode === 'adjust'
+                                            ? 'Seret pin koordinat & sudut batas tanah langsung di atas citra satelit.'
+                                            : mapMode === '3d'
+                                              ? 'Mode 3D MapLibre: putar kamera, atur pitch & skala elevasi, dan lihat gedung/kontur 3D.'
+                                              : 'Gunakan tombol Ukur Jarak untuk mengukur ke jalan utama atau fasilitas umum.'}
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
@@ -611,20 +621,48 @@ export default function Show({ property, similar, valuation, aiConfigured }: Sho
                                         >
                                             <Box className="w-3.5 h-3.5" /> 3D Terrain
                                         </button>
+                                        {canAdjust && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setMapMode('adjust')}
+                                                className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer ${
+                                                    mapMode === 'adjust'
+                                                        ? 'bg-amber-600 text-white'
+                                                        : 'text-amber-800 hover:bg-amber-50'
+                                                }`}
+                                            >
+                                                Adjust Bidang
+                                            </button>
+                                        )}
                                     </div>
                                     {loc && (
-                                        <a
-                                            href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${loc.latitude},${loc.longitude}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="px-3 py-1.5 rounded border border-slate-300 text-xs font-bold text-[#0B1F3A] hover:bg-slate-50 flex items-center gap-1.5"
-                                        >
-                                            <ExternalLink className="w-3.5 h-3.5" /> Street View
-                                        </a>
+                                        <>
+                                            <a
+                                                href={googleEarthWebUrl(loc.latitude, loc.longitude)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="px-3 py-1.5 rounded border border-emerald-300 bg-emerald-50 text-xs font-bold text-[#15803D] hover:bg-emerald-100 flex items-center gap-1.5"
+                                            >
+                                                <ExternalLink className="w-3.5 h-3.5" /> Google Earth
+                                            </a>
+                                            <a
+                                                href={googleStreetViewUrl(loc.latitude, loc.longitude)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="px-3 py-1.5 rounded border border-slate-300 text-xs font-bold text-[#0B1F3A] hover:bg-slate-50 flex items-center gap-1.5"
+                                            >
+                                                <ExternalLink className="w-3.5 h-3.5" /> Street View
+                                            </a>
+                                        </>
                                     )}
                                 </div>
                             </div>
-                            {mapMode === '3d' ? (
+                            {mapMode === 'adjust' && canAdjust ? (
+                                <BoundaryCalibrator
+                                    property={property}
+                                    onClose={() => setMapMode('2d')}
+                                />
+                            ) : mapMode === '3d' ? (
                                 <SmartMap3D
                                     properties={[property]}
                                     selectedSlug={property.slug}
@@ -644,9 +682,16 @@ export default function Show({ property, similar, valuation, aiConfigured }: Sho
                                     amenities={property.amenities ?? []}
                                 />
                             )}
-                            {property.boundary && (
-                                <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-3">
-                                    <strong>Catatan Batas Tanah:</strong> {property.boundary.accuracy_note} (Sumber: {property.boundary.source_name})
+                            {property.boundary && mapMode !== 'adjust' && (
+                                <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-3 flex flex-wrap items-center justify-between gap-2">
+                                    <span>
+                                        <strong>Catatan Batas Tanah:</strong> {property.boundary.accuracy_note} (Sumber: {property.boundary.source_name}, ≈{property.boundary.area_sqm_calc.toFixed(0)} m²)
+                                    </span>
+                                    {!canAdjust && (
+                                        <span className="text-[11px] text-slate-400">
+                                            Login sebagai penjual/admin untuk mengkalibrasi bidang.
+                                        </span>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -787,6 +832,8 @@ export default function Show({ property, similar, valuation, aiConfigured }: Sho
                     {/* Tab 6: Environmental Analysis */}
                     {tab === 'env' && risk && (
                         <div className="space-y-5">
+                            <OpenTopoPanel propertySlug={property.slug} />
+
                             <LiveGeoPanel
                                 data={liveGeo}
                                 loading={liveLoading}

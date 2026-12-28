@@ -178,6 +178,17 @@ export default function MapIndex({
                                 Sumber: <span className="font-semibold">gis.bnpb.go.id</span> (ArcGIS ImageServer). Memerlukan koneksi ke server BNPB.
                             </p>
                         )}
+                        <div className="pt-1.5 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-600">
+                            <span>Data DEM Mentah (GeoTIFF):</span>
+                            <a
+                                href="https://portal.opentopography.org/datasets"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-[#15803D] hover:underline inline-flex items-center gap-0.5"
+                            >
+                                OpenTopography <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                        </div>
                     </div>
 
                     <div className="p-3.5 border-b border-slate-200 bg-slate-50">
